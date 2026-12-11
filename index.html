@@ -1,0 +1,936 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>كاشف التركيز — Exam Focus Guard</title>
+<meta name="description" content="ديمو شغال في المتصفح بيقرأ حركة الراس ونظرة العين وبيطلع تنبيهات ويسجلها في CSV. MediaPipe Face Landmarker، بدون تثبيت وبدون سيرفر.">
+<meta name="theme-color" content="#101014">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23101014'/%3E%3Ccircle cx='16' cy='13' r='6' fill='none' stroke='%23F7D060' stroke-width='2'/%3E%3Ccircle cx='16' cy='13' r='2' fill='%23DAA520'/%3E%3Cpath d='M6 27c2-4 6-6 10-6s8 2 10 6' fill='none' stroke='%23DAA520' stroke-width='2' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#101014;
+    --panel:#16161c;
+    --panel-2:#1b1b23;
+    --gold:#DAA520;
+    --gold-2:#F7D060;
+    --line:rgba(218,165,32,.34);
+    --line-strong:rgba(247,208,96,.7);
+    --text:#f3efe7;
+    --muted:#a79e8d;
+    --ok:#4fbf83;
+    --warn:#f0a92c;
+    --bad:#e5533d;
+    --radius:12px;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:
+      radial-gradient(900px 460px at 85% -12%, rgba(218,165,32,.12), transparent 62%),
+      radial-gradient(700px 400px at 0% 0%, rgba(247,208,96,.05), transparent 60%),
+      var(--bg);
+    color:var(--text);
+    font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Arabic","Noto Kufi Arabic",Tahoma,sans-serif;
+    line-height:1.5;
+    min-height:100vh;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--gold-2);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .app{max-width:1360px;margin:0 auto;padding:22px 20px 34px}
+
+  /* ---------- top bar ---------- */
+  .topbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:18px}
+  .brand{display:flex;align-items:center;gap:12px;min-width:0}
+  .mark{width:42px;height:42px;flex:0 0 42px;border-radius:12px;border:2px solid var(--gold);
+    display:grid;place-items:center;background:linear-gradient(160deg,rgba(218,165,32,.16),rgba(218,165,32,.02))}
+  .mark svg{width:24px;height:24px;display:block}
+  h1{margin:0;font-size:20px;letter-spacing:.2px;font-weight:700}
+  .sub{margin:2px 0 0;color:var(--muted);font-size:12.5px}
+  .top-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .chip{display:inline-flex;align-items:center;gap:7px;padding:7px 11px;border-radius:999px;
+    border:1px solid var(--line);background:var(--panel);font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .chip .led{width:8px;height:8px;border-radius:50%;background:#6b6459;box-shadow:0 0 0 0 rgba(0,0,0,0)}
+  .chip.live .led{background:var(--ok);box-shadow:0 0 9px rgba(79,191,131,.85)}
+  .chip.busy .led{background:var(--warn);box-shadow:0 0 9px rgba(240,169,44,.8)}
+
+  /* ---------- buttons ---------- */
+  .btn{font:inherit;font-size:13.5px;color:var(--text);background:var(--panel-2);cursor:pointer;
+    border:2px solid var(--line);border-radius:var(--radius);padding:9px 15px;transition:.15s ease;white-space:nowrap}
+  .btn:hover{border-color:var(--line-strong);transform:translateY(-1px)}
+  .btn:disabled{opacity:.45;cursor:not-allowed;transform:none}
+  .btn.primary{background:linear-gradient(160deg,var(--gold),#b8871a);border-color:var(--gold-2);color:#161208;font-weight:700}
+  .btn.primary:hover{background:linear-gradient(160deg,var(--gold-2),var(--gold))}
+  .btn.small{padding:6px 11px;font-size:12.5px;border-width:1.5px}
+
+  /* ---------- layout ---------- */
+  .grid{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,1fr);gap:16px;align-items:start}
+  .side{display:grid;gap:16px}
+  .card{background:var(--panel);border:2px solid var(--line);border-radius:var(--radius);padding:14px}
+  .card h2{margin:0 0 10px;font-size:13px;letter-spacing:.4px;text-transform:uppercase;color:var(--gold-2);font-weight:700}
+  .card h2 .hint{text-transform:none;letter-spacing:0;color:var(--muted);font-weight:400;font-size:11.5px}
+
+  /* ---------- stage ---------- */
+  .stage{padding:12px}
+  .video-wrap{position:relative;width:100%;aspect-ratio:4/3;background:#0a0a0d;border-radius:10px;overflow:hidden;
+    border:1px solid rgba(218,165,32,.22)}
+  #video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0a0a0d;display:block}
+  #overlay{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+  .placeholder{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:12px;text-align:center;padding:22px;background:linear-gradient(180deg,rgba(16,16,20,.86),rgba(16,16,20,.96))}
+  .placeholder.hidden{display:none}
+  .placeholder p{margin:0;font-size:13.5px;color:var(--muted);max-width:42ch}
+  .placeholder .big{font-size:15px;color:var(--text);font-weight:600}
+  .status-pill{position:absolute;top:10px;inset-inline-start:10px;display:inline-flex;align-items:center;gap:8px;
+    padding:7px 12px;border-radius:999px;font-size:12.5px;font-weight:600;backdrop-filter:blur(6px);
+    background:rgba(16,16,20,.72);border:1.5px solid var(--line);max-width:calc(100% - 20px)}
+  .status-pill .dot{width:9px;height:9px;border-radius:50%;background:var(--muted);flex:0 0 9px}
+  .status-pill.ok{border-color:rgba(79,191,131,.7)} .status-pill.ok .dot{background:var(--ok);box-shadow:0 0 8px rgba(79,191,131,.9)}
+  .status-pill.warn{border-color:rgba(240,169,44,.75)} .status-pill.warn .dot{background:var(--warn);box-shadow:0 0 8px rgba(240,169,44,.9)}
+  .status-pill.bad{border-color:rgba(229,83,61,.8)} .status-pill.bad .dot{background:var(--bad);box-shadow:0 0 8px rgba(229,83,61,.9)}
+  .stage-actions{display:flex;gap:10px;margin-top:12px;flex-wrap:wrap;align-items:center}
+  .stage-actions .spacer{flex:1 1 auto}
+  .fps{font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+  /* ---------- metrics ---------- */
+  .metrics{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .metric{border:1.5px solid rgba(218,165,32,.22);border-radius:10px;padding:9px 11px;background:var(--panel-2)}
+  .metric .k{font-size:11px;color:var(--muted);letter-spacing:.3px}
+  .metric .v{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;margin-top:2px}
+  .metric .v small{font-size:11.5px;font-weight:500;color:var(--muted)}
+  .metric.wide{grid-column:1 / -1}
+  .metric.wide .v{font-size:16px}
+  .gauge{position:relative;height:8px;border-radius:99px;background:#0c0c10;border:1px solid rgba(218,165,32,.2);margin-top:8px;overflow:hidden}
+  .gauge .fill{position:absolute;top:0;bottom:0;inset-inline-start:50%;width:0;background:linear-gradient(90deg,var(--gold),var(--gold-2));border-radius:99px;transition:width .12s linear,inset-inline-start .12s linear}
+  .gauge .mid{position:absolute;top:-2px;bottom:-2px;inset-inline-start:50%;width:1px;background:rgba(247,208,96,.45)}
+
+  /* ---------- alerts ---------- */
+  .counter{display:flex;align-items:baseline;gap:10px;margin-bottom:6px}
+  .counter .n{font-size:34px;font-weight:800;color:var(--gold-2);font-variant-numeric:tabular-nums;line-height:1}
+  .counter .cap{font-size:12px;color:var(--muted)}
+  .level{height:12px;border-radius:99px;background:#0c0c10;border:1px solid rgba(218,165,32,.22);overflow:hidden;margin:10px 0 7px}
+  .level .bar{height:100%;width:0;border-radius:99px;transition:width .25s ease,background .25s ease;
+    background:linear-gradient(90deg,var(--gold),var(--gold-2))}
+  .level-row{display:flex;justify-content:space-between;font-size:11.5px;color:var(--muted)}
+
+  /* ---------- log ---------- */
+  .log-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;flex-wrap:wrap}
+  .log-body{max-height:206px;overflow:auto;border:1px solid rgba(218,165,32,.18);border-radius:10px;background:#0c0c10}
+  table{width:100%;border-collapse:collapse;font-size:12px}
+  thead th{position:sticky;top:0;background:#12121a;color:var(--gold-2);font-weight:600;text-align:start;
+    padding:7px 9px;border-bottom:1px solid rgba(218,165,32,.28);white-space:nowrap;font-size:11px}
+  tbody td{padding:6px 9px;border-bottom:1px solid rgba(255,255,255,.045);color:#ded8cb;white-space:nowrap;font-variant-numeric:tabular-nums}
+  tbody tr:last-child td{border-bottom:none}
+  tbody td.ev{color:var(--text)}
+  .empty{padding:16px 10px;text-align:center;color:var(--muted);font-size:12px}
+
+  .how-list{list-style:none;margin:0;padding:0;display:grid;gap:7px}
+  .how-list li{display:flex;gap:9px;align-items:flex-start;font-size:12.5px;color:#ded8cb;line-height:1.45}
+  .how-list .ico{flex:0 0 20px;width:20px;height:20px;border-radius:6px;border:1px solid var(--line);
+    display:grid;place-items:center;color:var(--gold-2);font-size:11px;background:rgba(218,165,32,.08)}
+  footer{margin-top:18px;color:var(--muted);font-size:12px;display:flex;gap:14px;flex-wrap:wrap;align-items:center;justify-content:space-between}
+  footer .note{max-width:70ch}
+  .kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:#1c1c24;border:1px solid var(--line);border-radius:6px;padding:1px 5px}
+
+  /* ---------- responsive ---------- */
+  @media (max-width:980px){
+    .grid{grid-template-columns:minmax(0,1fr)}
+    .video-wrap{aspect-ratio:4/3}
+  }
+  @media (max-width:430px){
+    .app{padding:14px 12px 26px}
+    h1{font-size:17px}
+    .sub{font-size:11.5px}
+    .card{padding:11px}
+    .stage{padding:9px}
+    .metrics{grid-template-columns:1fr 1fr;gap:8px}
+    .metric .v{font-size:17px}
+    .counter .n{font-size:28px}
+    .btn{padding:8px 12px;font-size:13px}
+    .stage-actions{gap:8px}
+    .stage-actions .btn{flex:1 1 auto}
+    .log-body{max-height:180px}
+  }
+  @media (prefers-reduced-motion:reduce){ *{transition:none !important} }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="topbar">
+    <div class="brand">
+      <div class="mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" stroke="#F7D060" stroke-width="1.8" stroke-linecap="round">
+          <circle cx="12" cy="9" r="4.2"/><circle cx="12" cy="9" r="1.4" fill="#DAA520" stroke="none"/>
+          <path d="M4 21c1.6-3.4 4.5-5 8-5s6.4 1.6 8 5"/>
+        </svg>
+      </div>
+      <div>
+        <h1 data-i18n="title">كاشف التركيز في الامتحان</h1>
+        <p class="sub" data-i18n="subtitle">كل حاجة بتشتغل جوه المتصفح — مفيش فيديو بيطلع من جهازك</p>
+      </div>
+    </div>
+    <div class="top-actions">
+      <span class="chip" id="engineChip"><span class="led"></span><span id="engineText">المحرك مستني</span></span>
+      <button class="btn small" id="langBtn" type="button">EN</button>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card stage">
+      <div class="video-wrap" id="videoWrap">
+        <video id="video" playsinline muted autoplay></video>
+        <canvas id="overlay"></canvas>
+        <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusText" data-i18n="status_off">الكاميرا مقفولة</span></div>
+        <div class="placeholder" id="placeholder">
+          <p class="big" data-i18n="ph_title">شغّل الكاميرا عشان يبدأ التحليل</p>
+          <p data-i18n="ph_body">محتاج إذن الكاميرا مرة واحدة. التحليل بيتم على جهازك، والفيديو مش بيتبعت لأي سيرفر.</p>
+          <button class="btn primary" id="startBtn" type="button" data-i18n="btn_start">شغّل الكاميرا</button>
+          <p id="phError" class="hidden" style="color:#f0a92c"></p>
+        </div>
+      </div>
+      <div class="stage-actions">
+        <button class="btn" id="stopBtn" type="button" disabled data-i18n="btn_stop">وقّف</button>
+        <button class="btn" id="calibBtn" type="button" disabled data-i18n="btn_calib">معايرة</button>
+        <button class="btn" id="resetBtn" type="button" data-i18n="btn_reset">ابدأ جلسة جديدة</button>
+        <span class="spacer"></span>
+        <span class="fps" id="fps">—</span>
+      </div>
+    </section>
+
+    <div class="side">
+      <section class="card">
+        <h2><span data-i18n="h_metrics">قراءات مباشرة</span></h2>
+        <div class="metrics">
+          <div class="metric">
+            <div class="k" data-i18n="m_faces">الوشوش في الكادر</div>
+            <div class="v" id="mFaces">0</div>
+          </div>
+          <div class="metric">
+            <div class="k" data-i18n="m_gaze">اتجاه العين</div>
+            <div class="v" id="mGaze">—</div>
+          </div>
+          <div class="metric">
+            <div class="k" data-i18n="m_yaw">ميل الراس (يمين/شمال)</div>
+            <div class="v" id="mYaw">0°</div>
+            <div class="gauge"><div class="mid"></div><div class="fill" id="yawFill"></div></div>
+          </div>
+          <div class="metric">
+            <div class="k" data-i18n="m_pitch">ميل الراس (فوق/تحت)</div>
+            <div class="v" id="mPitch">0°</div>
+            <div class="gauge"><div class="mid"></div><div class="fill" id="pitchFill"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span data-i18n="h_alerts">التنبيهات</span></h2>
+        <div class="counter">
+          <span class="n" id="alertCount">0</span>
+          <span class="cap" id="alertCap" data-i18n="alert_cap">تنبيه في الجلسة دي</span>
+        </div>
+        <div class="level"><div class="bar" id="levelBar"></div></div>
+        <div class="level-row">
+          <span id="levelText" data-i18n="level_low">مستوى الخطر: منخفض</span>
+          <span id="levelRate">0 / دقيقة</span>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="log-head">
+          <h2 style="margin:0"><span data-i18n="h_log">سجل الجلسة</span></h2>
+          <div style="display:flex;gap:8px">
+            <button class="btn small" id="csvBtn" type="button" disabled data-i18n="btn_csv">تنزيل CSV</button>
+          </div>
+        </div>
+        <div class="log-body">
+          <table>
+            <thead>
+              <tr>
+                <th data-i18n="col_time">الوقت</th>
+                <th data-i18n="col_event">الحادثة</th>
+                <th data-i18n="col_faces">وشوش</th>
+                <th data-i18n="col_pose">راس</th>
+                <th data-i18n="col_gaze">عين</th>
+              </tr>
+            </thead>
+            <tbody id="logBody"></tbody>
+          </table>
+          <div class="empty" id="logEmpty" data-i18n="log_empty">مفيش حاجة اتسجلت لسه — التنبيهات هتظهر هنا أول ما تحصل.</div>
+        </div>
+      </section>
+
+      <section class="card how">
+        <h2><span data-i18n="h_how">إزاي بيشتغل</span></h2>
+        <ul class="how-list">
+          <li><span class="ico" aria-hidden="true">◉</span><span data-i18n="how_1">478 نقطة على الوش بتتقرأ في كل إطار</span></li>
+          <li><span class="ico" aria-hidden="true">↔</span><span data-i18n="how_2">ميل الراس بيتحسب من موضع الأنف بالنسبة للوش</span></li>
+          <li><span class="ico" aria-hidden="true">◎</span><span data-i18n="how_3">مكان البؤبؤ جوه العين بيحدد اتجاه النظر</span></li>
+          <li><span class="ico" aria-hidden="true">⚑</span><span data-i18n="how_4">تنبيه لما أي إشارة تفضل بعيدة أكتر من ثانية</span></li>
+        </ul>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <span class="note" data-i18n="foot_note">المحرك: MediaPipe Face Landmarker بيشتغل على جهازك. القراءات تقريبية ومش بديل عن متابعة بشرية.</span>
+    <span><a href="https://github.com/hamouda-10/exam-focus-guard" target="_blank" rel="noopener">GitHub</a> · <a href="https://hamouda.app" target="_blank" rel="noopener">hamouda.app</a></span>
+  </footer>
+</div>
+
+<script type="module">
+import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
+
+/* ============================================================
+   Exam Focus Guard — browser-only attention monitor.
+   Reads head pose + iris position from MediaPipe Face Landmarker,
+   raises debounced alerts, keeps a session log, exports CSV.
+   No video frame ever leaves the device.
+   ============================================================ */
+
+const WASM_URL  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
+const MODEL_CDN   = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+
+const THRESH = {
+  yawDeg: 20,          // head turned more than this counts as away
+  gazeOff: 0.16,       // |iris offset from eye centre| that counts as off-screen
+  noFaceMs: 1500,      // no face for this long -> alert
+  multiFaceMs: 1000,   // more than one face for this long -> alert
+  headMs: 1200,        // head away sustained -> alert
+  gazeMs: 1500,        // gaze away sustained -> alert
+  gazeOffV: 0.2,       // vertical iris offset that counts as up/down
+  cooldownMs: 5000,    // same alert cannot repeat faster than this
+  levelWindowMs: 60000 // rolling window for the risk level
+};
+
+const I18N = {
+  ar: {
+    title: "كاشف التركيز في الامتحان",
+    subtitle: "كل حاجة بتشتغل جوه المتصفح — مفيش فيديو بيطلع من جهازك",
+    engine_idle: "المحرك مستني",
+    engine_loading: "بيحمّل الموديل…",
+    engine_ready: "المحرك جاهز",
+    engine_running: "شغال",
+    engine_error: "المحرك وقع",
+    status_off: "الكاميرا مقفولة",
+    status_starting: "بيفتح الكاميرا…",
+    status_calib: "بيعاير — بص في وسط الشاشة",
+    status_ok: "مركّز على الشاشة",
+    status_gaze: "عينه بعيدة عن الشاشة",
+    status_head: "راسه اتلفّت بعيد",
+    status_noface: "مفيش وش في الكادر",
+    status_multi: "أكتر من وش في الكادر",
+    ph_title: "شغّل الكاميرا عشان يبدأ التحليل",
+    ph_body: "محتاج إذن الكاميرا مرة واحدة. التحليل بيتم على جهازك، والفيديو مش بيتبعت لأي سيرفر.",
+    btn_start: "شغّل الكاميرا",
+    btn_stop: "وقّف",
+    btn_calib: "معايرة",
+    btn_reset: "ابدأ جلسة جديدة",
+    btn_csv: "تنزيل CSV",
+    btn_retry: "جرّب تاني",
+    h_metrics: "قراءات مباشرة",
+    h_alerts: "التنبيهات",
+    h_log: "سجل الجلسة",
+    h_how: "إزاي بيشتغل",
+    how_1: "478 نقطة على الوش بتتقرأ في كل إطار",
+    how_2: "ميل الراس بيتحسب من موضع الأنف بالنسبة للوش",
+    how_3: "مكان البؤبؤ جوه العين بيحدد اتجاه النظر",
+    how_4: "تنبيه لما أي إشارة تفضل بعيدة أكتر من ثانية",
+    m_faces: "الوشوش في الكادر",
+    m_gaze: "اتجاه العين",
+    m_yaw: "ميل الراس (يمين/شمال)",
+    m_pitch: "ميل الراس (فوق/تحت)",
+    gaze_center: "على الشاشة",
+    gaze_left: "شمال",
+    gaze_right: "يمين",
+    gaze_up: "فوق",
+    gaze_down: "تحت",
+    alert_cap: "تنبيه في الجلسة دي",
+    level_low: "مستوى الخطر: منخفض",
+    level_mid: "مستوى الخطر: متوسط",
+    level_high: "مستوى الخطر: مرتفع",
+    level_very: "مستوى الخطر: عالي",
+    level_max: "مستوى الخطر: خطر",
+    per_min: "/ دقيقة",
+    col_time: "الوقت",
+    col_event: "الحادثة",
+    col_faces: "وشوش",
+    col_pose: "راس",
+    col_gaze: "عين",
+    log_empty: "مفيش حاجة اتسجلت لسه — التنبيهات هتظهر هنا أول ما تحصل.",
+    ev_noface: "مفيش وش في الكادر",
+    ev_multi: "أكتر من وش",
+    ev_head: "الراس بعيد",
+    ev_gaze: "العين بعيدة",
+    ev_start: "بداية الجلسة",
+    ev_stop: "نهاية الجلسة",
+    err_insecure: "الصفحة لازم تتفتح على https أو localhost عشان الكاميرا تشتغل.",
+    err_unsupported: "المتصفح ده مش بيدعم الوصول للكاميرا. جرّب Chrome أو Edge أو Safari حديث.",
+    err_denied: "الصلاحية مرفوضة. دوس على أيقونة الكاميرا في شريط العنوان واسمح للموقع، وبعدين جرّب تاني.",
+    err_nocam: "مفيش كاميرا متصلة بالجهاز. وصّل كاميرا وجرّب تاني.",
+    err_busy: "الكاميرا مشغولة في تطبيق تاني. اقفل التطبيق التاني وجرّب تاني.",
+    err_generic: "حصلت مشكلة في تشغيل الكاميرا. جرّب تاني.",
+    err_model: "الموديل مش عارف يتحمّل. اتأكد من الإنترنت وجرّب تاني.",
+    foot_note: "المحرك: MediaPipe Face Landmarker بيشتغل على جهازك. القراءات تقريبية ومش بديل عن متابعة بشرية."
+  },
+  en: {
+    title: "Exam Focus Guard",
+    subtitle: "Everything runs inside the browser — no video ever leaves your device",
+    engine_idle: "Engine idle",
+    engine_loading: "Loading model…",
+    engine_ready: "Engine ready",
+    engine_running: "Running",
+    engine_error: "Engine failed",
+    status_off: "Camera is off",
+    status_starting: "Opening camera…",
+    status_calib: "Calibrating — look at the centre of the screen",
+    status_ok: "Looking at the screen",
+    status_gaze: "Gaze off screen",
+    status_head: "Head turned away",
+    status_noface: "No face in frame",
+    status_multi: "More than one face",
+    ph_title: "Start the camera to begin",
+    ph_body: "Camera permission is asked once. Analysis runs on your device, and the video is never uploaded anywhere.",
+    btn_start: "Start camera",
+    btn_stop: "Stop",
+    btn_calib: "Calibrate",
+    btn_reset: "New session",
+    btn_csv: "Download CSV",
+    btn_retry: "Try again",
+    h_metrics: "Live readings",
+    h_alerts: "Alerts",
+    h_log: "Session log",
+    h_how: "How it works",
+    how_1: "478 face landmarks are read on every frame",
+    how_2: "Head yaw comes from the nose position across the face",
+    how_3: "Iris position inside each eye gives the gaze direction",
+    how_4: "An alert fires when a signal stays off for over a second",
+    m_faces: "Faces in frame",
+    m_gaze: "Gaze direction",
+    m_yaw: "Head yaw (left/right)",
+    m_pitch: "Head pitch (up/down)",
+    gaze_center: "On screen",
+    gaze_left: "Left",
+    gaze_right: "Right",
+    gaze_up: "Up",
+    gaze_down: "Down",
+    alert_cap: "alerts this session",
+    level_low: "Risk level: low",
+    level_mid: "Risk level: medium",
+    level_high: "Risk level: high",
+    level_very: "Risk level: very high",
+    level_max: "Risk level: critical",
+    per_min: "/ min",
+    col_time: "Time",
+    col_event: "Event",
+    col_faces: "Faces",
+    col_pose: "Head",
+    col_gaze: "Gaze",
+    log_empty: "Nothing logged yet — alerts show up here as soon as they happen.",
+    ev_noface: "No face in frame",
+    ev_multi: "Multiple faces",
+    ev_head: "Head turned away",
+    ev_gaze: "Gaze off screen",
+    ev_start: "Session started",
+    ev_stop: "Session ended",
+    err_insecure: "This page needs https or localhost for camera access.",
+    err_unsupported: "This browser cannot access the camera. Try a recent Chrome, Edge or Safari.",
+    err_denied: "Permission was denied. Click the camera icon in the address bar, allow it, then try again.",
+    err_nocam: "No camera is connected. Plug one in and try again.",
+    err_busy: "The camera is busy in another app. Close that app and try again.",
+    err_generic: "Something went wrong while opening the camera. Try again.",
+    err_model: "The model could not be loaded. Check your connection and try again.",
+    foot_note: "Engine: MediaPipe Face Landmarker, running on your device. Readings are estimates, not a substitute for human invigilation."
+  }
+};
+
+const $ = (id) => document.getElementById(id);
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+const state = {
+  lang: localStorage.getItem("efg-lang") === "en" ? "en" : "ar",
+  landmarker: null,
+  stream: null,
+  running: false,
+  loading: false,
+  lastVideoTime: -1,
+  faces: 0,
+  yaw: 0,
+  pitch: 0,
+  gaze: "center",
+  gazeH: 0.5,
+  gazeV: 0.5,
+  alertCount: 0,
+  log: [],          // {t:Date, type, faces, yaw, pitch, gaze}
+  since: {},        // type -> first ms the condition held
+  lastAlertAt: {},  // type -> ms
+  frameTimes: [],
+  lastStatus: "",
+  sessionStart: null
+};
+
+const t = (k) => (I18N[state.lang] && I18N[state.lang][k]) || I18N.en[k] || k;
+
+/* ---------------- language ---------------- */
+function applyLang() {
+  const ar = state.lang === "ar";
+  document.documentElement.lang = ar ? "ar" : "en";
+  document.documentElement.dir = ar ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i18n]").forEach((el) => {
+    const k = el.getAttribute("data-i18n");
+    if (I18N[state.lang][k]) el.textContent = I18N[state.lang][k];
+  });
+  $("langBtn").textContent = ar ? "EN" : "عربي";
+  $("levelRate").textContent = "0 " + t("per_min");
+  setStatus(state.lastStatus || (state.running ? "ok" : "off"));
+  renderMetrics();
+  renderLevel();
+  renderLog();
+}
+$("langBtn").addEventListener("click", () => {
+  state.lang = state.lang === "ar" ? "en" : "ar";
+  localStorage.setItem("efg-lang", state.lang);
+  applyLang();
+});
+
+/* ---------------- UI helpers ---------------- */
+function setEngine(mode, text) {
+  const chip = $("engineChip");
+  chip.classList.toggle("live", mode === "live");
+  chip.classList.toggle("busy", mode === "busy");
+  $("engineText").textContent = text || t("engine_idle");
+}
+function setStatus(kind) {
+  state.lastStatus = kind;
+  const pill = $("statusPill");
+  pill.classList.remove("ok", "warn", "bad");
+  const map = { ok: "ok", gaze: "warn", head: "warn", noface: "bad", multi: "bad", off: "", starting: "", calib: "warn" };
+  if (map[kind]) pill.classList.add(map[kind]);
+  const label = { ok: "status_ok", gaze: "status_gaze", head: "status_head", noface: "status_noface", multi: "status_multi", off: "status_off", starting: "status_starting", calib: "status_calib" }[kind] || "status_off";
+  $("statusText").textContent = t(label);
+}
+function showError(msgKey) {
+  const p = $("phError");
+  p.textContent = t(msgKey);
+  p.classList.remove("hidden");
+  $("placeholder").classList.remove("hidden");
+  $("startBtn").textContent = t("btn_retry");
+}
+function clearError() { $("phError").classList.add("hidden"); $("phError").textContent = ""; }
+
+function renderMetrics() {
+  $("mFaces").textContent = String(state.faces);
+  $("mGaze").textContent = t("gaze_" + state.gaze);
+  $("mYaw").textContent = Math.round(state.yaw) + "°";
+  $("mPitch").textContent = Math.round(state.pitch) + "°";
+  const yawW = clamp(Math.abs(state.yaw) / 45, 0, 1) * 50;
+  const yf = $("yawFill");
+  yf.style.width = yawW + "%";
+  yf.style.insetInlineStart = state.yaw >= 0 ? "50%" : (50 - yawW) + "%";
+  const pitchW = clamp(Math.abs(state.pitch) / 35, 0, 1) * 50;
+  const pf = $("pitchFill");
+  pf.style.width = pitchW + "%";
+  pf.style.insetInlineStart = state.pitch >= 0 ? "50%" : (50 - pitchW) + "%";
+}
+
+function alertsInWindow() {
+  const now = Date.now();
+  return state.log.filter((e) => e.type !== "start" && e.type !== "stop" && now - e.t.getTime() <= THRESH.levelWindowMs).length;
+}
+function renderLevel() {
+  const n = alertsInWindow();
+  const lvl = n === 0 ? 0 : n <= 2 ? 1 : n <= 5 ? 2 : 3;
+  const widths = [6, 35, 65, 100];
+  const colors = [
+    "linear-gradient(90deg,#DAA520,#F7D060)",
+    "linear-gradient(90deg,#e0b13a,#f0a92c)",
+    "linear-gradient(90deg,#f0a92c,#e5722c)",
+    "linear-gradient(90deg,#e5722c,#e5533d)"
+  ];
+  const labels = ["level_low", "level_mid", "level_high", "level_very"];
+  const bar = $("levelBar");
+  bar.style.width = widths[lvl] + "%";
+  bar.style.background = colors[lvl];
+  $("levelText").textContent = t(labels[lvl]);
+  $("levelRate").textContent = n + " " + t("per_min");
+  $("alertCount").textContent = String(state.alertCount);
+}
+
+function fmtTime(d) {
+  return d.toLocaleTimeString(state.lang === "ar" ? "ar-EG" : "en-GB", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+function renderLog() {
+  const body = $("logBody");
+  const rows = state.log.slice().reverse();
+  $("logEmpty").style.display = rows.length ? "none" : "block";
+  body.innerHTML = rows.map((e) => {
+    const pose = Math.round(e.yaw) + "°/" + Math.round(e.pitch) + "°";
+    return `<tr><td>${fmtTime(e.t)}</td><td class="ev">${t("ev_" + e.type)}</td><td>${e.faces}</td><td>${pose}</td><td>${t("gaze_" + e.gaze)}</td></tr>`;
+  }).join("");
+  $("csvBtn").disabled = state.log.length === 0;
+}
+
+/* ---------------- alerts ---------------- */
+function raise(type) {
+  const now = Date.now();
+  const last = state.lastAlertAt[type] || 0;
+  if (now - last < THRESH.cooldownMs) return;
+  state.lastAlertAt[type] = now;
+  state.alertCount += 1;
+  state.log.push({ t: new Date(now), type, faces: state.faces, yaw: state.yaw, pitch: state.pitch, gaze: state.gaze });
+  renderLevel();
+  renderLog();
+}
+function holdCheck(type, condition, ms) {
+  const now = performance.now();
+  if (!condition) { state.since[type] = 0; return false; }
+  if (!state.since[type]) state.since[type] = now;
+  return now - state.since[type] >= ms;
+}
+
+/* ---------------- geometry ---------------- */
+function irisRatio(lm, outer, inner, iris, upper, lower) {
+  const o = lm[outer], i = lm[inner], c = lm[iris], u = lm[upper], l = lm[lower];
+  const dx = i.x - o.x, dy = i.y - o.y;
+  const hx = ((c.x - o.x) * dx + (c.y - o.y) * dy) / Math.max(1e-6, dx * dx + dy * dy);
+  const vx = l.x - u.x, vy = l.y - u.y;
+  const hy = ((c.x - u.x) * vx + (c.y - u.y) * vy) / Math.max(1e-6, vx * vx + vy * vy);
+  return { hx, hy };
+}
+
+function readPose(lm) {
+  // yaw: nose tip offset from the face centre, scaled by face width
+  const nose = lm[1], left = lm[234], right = lm[454];
+  const width = Math.max(1e-4, Math.abs(right.x - left.x));
+  const cx = (left.x + right.x) / 2;
+  const yaw = clamp(((nose.x - cx) / (width / 2)) * 42, -75, 75);
+
+  // pitch: nose height between the eye line and the chin
+  const eyeMid = (lm[33].y + lm[263].y) / 2;
+  const chin = lm[152].y;
+  const span = Math.max(1e-4, chin - eyeMid);
+  const ratio = (nose.y - eyeMid) / span;
+  const pitch = clamp((ratio - 0.45) * 130, -50, 50);
+
+  // gaze: average iris position inside both eyes (0..1 each, .5 = centre)
+  const r = irisRatio(lm, 33, 133, 468, 159, 145);
+  const l = irisRatio(lm, 263, 362, 473, 386, 374);
+  return { yaw, pitch, hx: (r.hx + l.hx) / 2, hy: (r.hy + l.hy) / 2 };
+}
+
+function classifyGaze(hx, hy) {
+  if (hx < 0.5 - THRESH.gazeOff) return "left";
+  if (hx > 0.5 + THRESH.gazeOff) return "right";
+  if (hy < 0.5 - THRESH.gazeOffV) return "up";
+  if (hy > 0.5 + THRESH.gazeOffV) return "down";
+  return "center";
+}
+
+/* ---------------- calibration ----------------
+   Face shapes differ, so the neutral pose is measured on start (and on demand):
+   the median of a short burst of readings becomes the zero point. */
+const calib = { yaw: 0, pitch: 0, hx: 0.5, hy: 0.5, collecting: false, samples: [], until: 0 };
+const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
+
+function startCalib(ms = 1400) {
+  if (!state.running) return;
+  calib.collecting = true;
+  calib.samples = [];
+  calib.until = performance.now() + ms;
+  state.since = {};
+  setStatus("calib");
+}
+function finishCalib() {
+  calib.collecting = false;
+  if (calib.samples.length < 3) return;
+  calib.yaw = median(calib.samples.map((s) => s.yaw));
+  calib.pitch = median(calib.samples.map((s) => s.pitch));
+  calib.hx = median(calib.samples.map((s) => s.hx));
+  calib.hy = median(calib.samples.map((s) => s.hy));
+  state.since = {};
+}
+
+/* ---------------- drawing ---------------- */
+const video = $("video");
+const canvas = $("overlay");
+const ctx = canvas.getContext("2d");
+
+function fitCanvas() {
+  const r = canvas.getBoundingClientRect();
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.max(1, Math.round(r.width * dpr));
+  canvas.height = Math.max(1, Math.round(r.height * dpr));
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+new ResizeObserver(fitCanvas).observe(canvas);
+fitCanvas();
+
+function draw(landmarks, away) {
+  const w = canvas.clientWidth, h = canvas.clientHeight;
+  ctx.clearRect(0, 0, w, h);
+  if (!landmarks) return;
+  const pts = landmarks.map((p) => ({ x: p.x * w, y: p.y * h }));
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+  const pad = 10;
+  const color = away ? "#e5533d" : "#F7D060";
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.shadowColor = color;
+  ctx.shadowBlur = away ? 14 : 8;
+  const x = minX - pad, y = minY - pad, bw = (maxX - minX) + pad * 2, bh = (maxY - minY) + pad * 2;
+  const corner = Math.min(22, bw * 0.22);
+  ctx.beginPath();
+  ctx.moveTo(x, y + corner); ctx.lineTo(x, y); ctx.lineTo(x + corner, y);
+  ctx.moveTo(x + bw - corner, y); ctx.lineTo(x + bw, y); ctx.lineTo(x + bw, y + corner);
+  ctx.moveTo(x + bw, y + bh - corner); ctx.lineTo(x + bw, y + bh); ctx.lineTo(x + bw - corner, y + bh);
+  ctx.moveTo(x + corner, y + bh); ctx.lineTo(x, y + bh); ctx.lineTo(x, y + bh - corner);
+  ctx.stroke();
+  ctx.restore();
+
+  // iris markers
+  ctx.save();
+  ctx.fillStyle = color;
+  for (const idx of [468, 473]) {
+    const p = pts[idx];
+    if (!p) continue;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 3.4, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+}
+
+/* ---------------- inference loop ---------------- */
+let rafId = 0;
+function loop() {
+  if (!state.running) return;
+  const now = performance.now();
+  if (video.readyState >= 2 && video.currentTime !== state.lastVideoTime) {
+    state.lastVideoTime = video.currentTime;
+    let res = null;
+    try {
+      res = state.landmarker.detectForVideo(video, now);
+    } catch (err) {
+      console.warn("detect error", err);
+    }
+    if (res) {
+      handleResult(res, now);
+      state.frameTimes.push(now);
+      while (state.frameTimes.length && now - state.frameTimes[0] > 1000) state.frameTimes.shift();
+      $("fps").textContent = state.frameTimes.length + " fps";
+    }
+  }
+  rafId = requestAnimationFrame(loop);
+}
+
+function handleResult(res, now) {
+  const faces = res.faceLandmarks || [];
+  state.faces = faces.length;
+
+  if (faces.length) {
+    const raw = readPose(faces[0]);
+    state.raw = raw;
+    if (calib.collecting) calib.samples.push(raw);
+    state.yaw = clamp(raw.yaw - calib.yaw, -90, 90);
+    state.pitch = clamp(raw.pitch - calib.pitch, -90, 90);
+    state.gazeH = raw.hx - (calib.hx - 0.5);
+    state.gazeV = raw.hy - (calib.hy - 0.5);
+    state.gaze = classifyGaze(state.gazeH, state.gazeV);
+  } else {
+    state.yaw = 0; state.pitch = 0; state.gaze = "center";
+  }
+
+  if (calib.collecting && now >= calib.until) finishCalib();
+
+  draw(faces[0] || null, Math.abs(state.yaw) >= THRESH.yawDeg || !faces.length);
+  renderMetrics();
+
+  if (calib.collecting) {
+    if (now - lastLevelPaint > 500) { renderLevel(); lastLevelPaint = now; }
+    return;
+  }
+
+  // alert conditions
+  const noFace = faces.length === 0;
+  const multi = faces.length > 1;
+  const headAway = faces.length > 0 && Math.abs(state.yaw) >= THRESH.yawDeg;
+  const gazeAway = faces.length > 0 && state.gaze !== "center";
+
+  if (holdCheck("noface", noFace, THRESH.noFaceMs)) raise("noface");
+  if (holdCheck("multi", multi, THRESH.multiFaceMs)) raise("multi");
+  if (holdCheck("head", headAway, THRESH.headMs)) raise("head");
+  if (holdCheck("gaze", gazeAway, THRESH.gazeMs)) raise("gaze");
+
+  let status = "ok";
+  if (noFace) status = "noface";
+  else if (multi) status = "multi";
+  else if (headAway) status = "head";
+  else if (gazeAway) status = "gaze";
+  if (status !== state.lastStatus) setStatus(status);
+
+  if (now - lastLevelPaint > 500) { renderLevel(); lastLevelPaint = now; }
+}
+let lastLevelPaint = 0;
+
+/* ---------------- camera + model ---------------- */
+async function ensureModel() {
+  if (state.landmarker) return state.landmarker;
+  if (state.loading) return null;
+  state.loading = true;
+  setEngine("busy", t("engine_loading"));
+  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
+  const opts = (modelPath, delegate) => ({
+    baseOptions: { modelAssetPath: modelPath, delegate },
+    runningMode: "VIDEO",
+    numFaces: 3,
+    minFaceDetectionConfidence: 0.35,
+    minFacePresenceConfidence: 0.35,
+    minTrackingConfidence: 0.35,
+    outputFaceBlendshapes: false,
+    outputFacialTransformationMatrixes: false
+  });
+  const models = [MODEL_CDN];
+  let lastErr = null;
+  for (const model of models) {
+    for (const delegate of ["GPU", "CPU"]) {
+      try {
+        state.landmarker = await FaceLandmarker.createFromOptions(vision, opts(model, delegate));
+        state.loading = false;
+        setEngine("live", t("engine_ready"));
+        return state.landmarker;
+      } catch (err) { lastErr = err; }
+    }
+  }
+  state.loading = false;
+  setEngine("", t("engine_error"));
+  throw lastErr || new Error("model load failed");
+}
+
+async function start() {
+  clearError();
+  if (!window.isSecureContext) { showError("err_insecure"); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showError("err_unsupported"); return; }
+
+  $("startBtn").disabled = true;
+  setStatus("starting");
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
+      audio: false
+    });
+    state.stream = stream;
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    if (video.videoWidth && video.videoHeight) {
+      $("videoWrap").style.aspectRatio = video.videoWidth + "/" + video.videoHeight;
+      fitCanvas();
+    }
+    await ensureModel();
+
+    state.running = true;
+    state.sessionStart = new Date();
+    state.log.push({ t: state.sessionStart, type: "start", faces: 0, yaw: 0, pitch: 0, gaze: "center" });
+    $("placeholder").classList.add("hidden");
+    $("stopBtn").disabled = false;
+    $("startBtn").disabled = false;
+    setEngine("live", t("engine_running"));
+    $("calibBtn").disabled = false;
+    renderLog(); renderLevel();
+    loop();
+    startCalib(1500);
+  } catch (err) {
+    console.error(err);
+    $("startBtn").disabled = false;
+    setStatus("off");
+    const name = err && err.name;
+    if (name === "NotAllowedError" || name === "SecurityError") showError("err_denied");
+    else if (name === "NotFoundError" || name === "OverconstrainedError") showError("err_nocam");
+    else if (name === "NotReadableError") showError("err_busy");
+    else if (state.landmarker === null) showError("err_model");
+    else showError("err_generic");
+    stopStream();
+  }
+}
+
+function stopStream() {
+  if (state.stream) {
+    state.stream.getTracks().forEach((tr) => tr.stop());
+    state.stream = null;
+  }
+  video.srcObject = null;
+}
+
+function stop() {
+  if (state.running) {
+    state.log.push({ t: new Date(), type: "stop", faces: state.faces, yaw: state.yaw, pitch: state.pitch, gaze: state.gaze });
+    renderLog();
+  }
+  state.running = false;
+  cancelAnimationFrame(rafId);
+  stopStream();
+  ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+  $("placeholder").classList.remove("hidden");
+  $("startBtn").disabled = false;
+  $("startBtn").textContent = t("btn_start");
+  $("stopBtn").disabled = true;
+  $("calibBtn").disabled = true;
+  $("fps").textContent = "—";
+  setStatus("off");
+  setEngine(state.landmarker ? "live" : "", state.landmarker ? t("engine_ready") : t("engine_idle"));
+  state.since = {};
+}
+
+function resetSession() {
+  state.log = [];
+  state.alertCount = 0;
+  state.since = {};
+  state.lastAlertAt = {};
+  if (state.running) state.log.push({ t: new Date(), type: "start", faces: 0, yaw: 0, pitch: 0, gaze: "center" });
+  renderLog(); renderLevel();
+}
+
+/* ---------------- CSV ---------------- */
+function downloadCsv() {
+  const head = ["time", "event_ar", "event_en", "faces", "yaw_deg", "pitch_deg", "gaze"];
+  const lines = [head.join(",")];
+  for (const e of state.log) {
+    const ar = I18N.ar["ev_" + e.type] || e.type;
+    const en = I18N.en["ev_" + e.type] || e.type;
+    lines.push([fmtTime(e.t), `"${ar}"`, `"${en}"`, e.faces, Math.round(e.yaw), Math.round(e.pitch), e.gaze].join(","));
+  }
+  const blob = new Blob(["\uFEFF" + lines.join("\r\n")], { type: "text/csv;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  const d = new Date();
+  const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}-${String(d.getHours()).padStart(2, "0")}${String(d.getMinutes()).padStart(2, "0")}`;
+  a.href = url;
+  a.download = `focus-session-${stamp}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+/* ---------------- wiring ---------------- */
+$("startBtn").addEventListener("click", start);
+$("stopBtn").addEventListener("click", stop);
+$("calibBtn").addEventListener("click", () => startCalib(1400));
+$("resetBtn").addEventListener("click", resetSession);
+$("csvBtn").addEventListener("click", downloadCsv);
+document.addEventListener("visibilitychange", () => { if (document.hidden && state.running) stop(); });
+
+applyLang();
+setEngine(state.landmarker ? "live" : "", t(state.landmarker ? "engine_ready" : "engine_idle"));
+renderLog();
+renderLevel();
+
+// small debug hook, handy in the console: __focusGuard.state
+window.__focusGuard = { state, calib, THRESH };
+
+// optional deep link: ?autostart=1 (used for automated screenshots)
+if (new URLSearchParams(location.search).get("autostart") === "1") {
+  setTimeout(() => start(), 300);
+}
+</script>
+</body>
+</html>
