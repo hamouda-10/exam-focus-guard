@@ -133,6 +133,37 @@
   footer .note{max-width:70ch}
   .kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:11.5px;background:#1c1c24;border:1px solid var(--line);border-radius:6px;padding:1px 5px}
 
+  /* ---------- loading / alarm / mirror / expression ---------- */
+  .hidden{display:none !important}
+  #video{transform-origin:center}
+  .video-wrap.mirrored #video{transform:scaleX(-1)}
+  .video-wrap.alarm{border-color:var(--bad);animation:alarmPulse 900ms ease-in-out infinite}
+  @keyframes alarmPulse{
+    0%,100%{box-shadow:0 0 0 0 rgba(229,83,61,0)}
+    50%{box-shadow:0 0 0 5px rgba(229,83,61,.32),0 0 26px rgba(229,83,61,.55)}
+  }
+  .alarm-banner{position:absolute;inset-inline:0;bottom:12px;display:none;justify-content:center;pointer-events:none;padding:0 10px}
+  .video-wrap.alarm .alarm-banner{display:flex}
+  .alarm-banner .msg{display:inline-flex;align-items:center;gap:9px;background:rgba(229,83,61,.94);color:#fff;
+    border-radius:999px;padding:9px 16px;font-weight:700;font-size:14px;box-shadow:0 8px 26px rgba(0,0,0,.5)}
+  .alarm-banner .arrow{font-size:18px;line-height:1}
+
+  .load{width:min(340px,100%);display:grid;gap:8px}
+  .load-label{font-size:13px;font-weight:600;color:var(--text);text-align:center}
+  .load-bar{height:9px;border-radius:99px;background:#0c0c10;border:1px solid rgba(218,165,32,.3);overflow:hidden}
+  .load-fill{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--gold),var(--gold-2));transition:width .18s linear}
+  .load-fill.indeterminate{background:linear-gradient(90deg,rgba(218,165,32,.2),var(--gold-2),rgba(218,165,32,.2));
+    background-size:200% 100%;animation:loadSlide 1.1s linear infinite}
+  @keyframes loadSlide{from{background-position:0 0}to{background-position:-200% 0}}
+  .load-meta{font-size:11.5px;color:var(--muted);text-align:center;font-variant-numeric:tabular-nums;min-height:1.2em}
+
+  .expr{display:flex;align-items:center;gap:14px}
+  .expr-emoji{font-size:40px;line-height:1;width:52px;text-align:center;filter:drop-shadow(0 2px 8px rgba(0,0,0,.5))}
+  .expr-label{font-size:17px;font-weight:700;color:var(--gold-2)}
+  .expr-sub{font-size:11px;color:var(--muted)}
+  .btn.off{opacity:.55}
+  .btn[aria-pressed="true"]{border-color:var(--line-strong)}
+
   /* ---------- responsive ---------- */
   @media (max-width:980px){
     .grid{grid-template-columns:minmax(0,1fr)}
@@ -183,9 +214,15 @@
         <video id="video" playsinline muted autoplay></video>
         <canvas id="overlay"></canvas>
         <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusText" data-i18n="status_off">الكاميرا مقفولة</span></div>
+        <div class="alarm-banner" id="alarmBanner" aria-live="assertive"></div>
         <div class="placeholder" id="placeholder">
-          <p class="big" data-i18n="ph_title">شغّل الكاميرا عشان يبدأ التحليل</p>
-          <p data-i18n="ph_body">محتاج إذن الكاميرا مرة واحدة. التحليل بيتم على جهازك، والفيديو مش بيتبعت لأي سيرفر.</p>
+          <p class="big" id="phTitle" data-i18n="ph_title">شغّل الكاميرا عشان يبدأ التحليل</p>
+          <p id="phBody" data-i18n="ph_body">محتاج إذن الكاميرا مرة واحدة. التحليل بيتم على جهازك، والفيديو مش بيتبعت لأي سيرفر.</p>
+          <div class="load hidden" id="loadBox">
+            <div class="load-label" id="loadLabel">بنجهّز المحرك…</div>
+            <div class="load-bar"><div class="load-fill" id="loadFill"></div></div>
+            <div class="load-meta" id="loadMeta"></div>
+          </div>
           <button class="btn primary" id="startBtn" type="button" data-i18n="btn_start">شغّل الكاميرا</button>
           <p id="phError" class="hidden" style="color:#f0a92c"></p>
         </div>
@@ -194,6 +231,8 @@
         <button class="btn" id="stopBtn" type="button" disabled data-i18n="btn_stop">وقّف</button>
         <button class="btn" id="calibBtn" type="button" disabled data-i18n="btn_calib">معايرة</button>
         <button class="btn" id="resetBtn" type="button" data-i18n="btn_reset">ابدأ جلسة جديدة</button>
+        <button class="btn small" id="mirrorBtn" type="button" aria-pressed="false" data-i18n="btn_mirror">عكس الصورة</button>
+        <button class="btn small" id="soundBtn" type="button" aria-pressed="true" data-i18n="btn_sound">الصوت</button>
         <span class="spacer"></span>
         <span class="fps" id="fps">—</span>
       </div>
@@ -220,6 +259,17 @@
             <div class="k" data-i18n="m_pitch">ميل الراس (فوق/تحت)</div>
             <div class="v" id="mPitch">0°</div>
             <div class="gauge"><div class="mid"></div><div class="fill" id="pitchFill"></div></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2><span data-i18n="h_expr">تعبير الوش</span></h2>
+        <div class="expr">
+          <span class="expr-emoji" id="exprEmoji" aria-hidden="true">😐</span>
+          <div>
+            <div class="expr-label" id="exprLabel">عادي</div>
+            <div class="expr-sub" data-i18n="expr_hint">من حركة عضلات الوش (blendshapes)</div>
           </div>
         </div>
       </section>
@@ -267,7 +317,7 @@
           <li><span class="ico" aria-hidden="true">◉</span><span data-i18n="how_1">478 نقطة على الوش بتتقرأ في كل إطار</span></li>
           <li><span class="ico" aria-hidden="true">↔</span><span data-i18n="how_2">ميل الراس بيتحسب من موضع الأنف بالنسبة للوش</span></li>
           <li><span class="ico" aria-hidden="true">◎</span><span data-i18n="how_3">مكان البؤبؤ جوه العين بيحدد اتجاه النظر</span></li>
-          <li><span class="ico" aria-hidden="true">⚑</span><span data-i18n="how_4">تنبيه لما أي إشارة تفضل بعيدة أكتر من ثانية</span></li>
+          <li><span class="ico" aria-hidden="true">⚑</span><span data-i18n="how_4">تنبيه صوتي وفلاش لما تبص بعيد عن الشاشة أكتر من ثانية ونص</span></li>
         </ul>
       </section>
     </div>
@@ -280,28 +330,51 @@
 </div>
 
 <script type="module">
-import { FaceLandmarker, FilesetResolver } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs";
-
 /* ============================================================
    Exam Focus Guard — browser-only attention monitor.
-   Reads head pose + iris position from MediaPipe Face Landmarker,
-   raises debounced alerts, keeps a session log, exports CSV.
+   Reads head pose, iris position and facial blendshapes from
+   MediaPipe Face Landmarker, raises debounced alerts with an
+   audible alarm, keeps a session log, exports CSV.
    No video frame ever leaves the device.
    ============================================================ */
 
-const WASM_URL  = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm";
-const MODEL_CDN   = "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+/* ---- engine + model sources, in the order they are tried ----
+   The wasm bundle and the 3.7 MB model are the two big downloads.
+   Both lists are tried in order, so one slow or blocked CDN does
+   not take the page down. The model is verified against a pinned
+   SHA-256 before it is used, so a mirror cannot swap in another
+   model. */
+const VISION_MIRRORS = [
+  { name: "jsDelivr", bundle: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs", wasm: "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@1.3.0/wasm" },
+  { name: "unpkg",    bundle: "https://unpkg.com/@mediapipe/tasks-vision@1.3.0/vision_bundle.mjs",           wasm: "https://unpkg.com/@mediapipe/tasks-vision@1.3.0/wasm" }
+];
+const MODEL_MIRRORS = [
+  { name: "Google",   url: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task" },
+  { name: "jsDelivr", url: "https://cdn.jsdelivr.net/npm/ptmaker-vision-models@1.1.0/face_landmarker.task" }
+];
+const MODEL_BYTES = 3758596;
+const MODEL_SHA256 = "64184e229b263107bc2b804c6625db1341ff2bb731874b0bcc2fe6544e0bc9ff";
+
+/* ---- timeouts (ms) ---- */
+const T = {
+  module: 60000,      // dynamic import of the wasm wrapper
+  wasm: 90000,        // FilesetResolver (wasm binary, ~3.3 MB)
+  idle: 20000,        // no new byte for this long while downloading the model
+  modelTotal: 240000, // hard cap for one model download
+  initGpu: 12000,     // GPU graph build; hangs on some Windows drivers
+  initCpu: 45000      // CPU graph build
+};
 
 const THRESH = {
-  yawDeg: 20,          // head turned more than this counts as away
+  yawDeg: 22,          // head turned more than this counts as away
+  pitchDeg: 18,        // head up/down beyond this counts as away
   gazeOff: 0.16,       // |iris offset from eye centre| that counts as off-screen
-  noFaceMs: 1500,      // no face for this long -> alert
-  multiFaceMs: 1000,   // more than one face for this long -> alert
-  headMs: 1200,        // head away sustained -> alert
-  gazeMs: 1500,        // gaze away sustained -> alert
   gazeOffV: 0.2,       // vertical iris offset that counts as up/down
+  noFaceMs: 1500,
+  multiFaceMs: 1000,
+  awayMs: 1500,        // direction held this long -> alarm
   cooldownMs: 5000,    // same alert cannot repeat faster than this
-  levelWindowMs: 60000 // rolling window for the risk level
+  levelWindowMs: 60000
 };
 
 const I18N = {
@@ -309,7 +382,8 @@ const I18N = {
     title: "كاشف التركيز في الامتحان",
     subtitle: "كل حاجة بتشتغل جوه المتصفح — مفيش فيديو بيطلع من جهازك",
     engine_idle: "المحرك مستني",
-    engine_loading: "بيحمّل الموديل…",
+    engine_loading: "بنجهّز المحرك…",
+    engine_model: "بنحمّل الموديل",
     engine_ready: "المحرك جاهز",
     engine_running: "شغال",
     engine_error: "المحرك وقع",
@@ -317,26 +391,47 @@ const I18N = {
     status_starting: "بيفتح الكاميرا…",
     status_calib: "بيعاير — بص في وسط الشاشة",
     status_ok: "مركّز على الشاشة",
-    status_gaze: "عينه بعيدة عن الشاشة",
-    status_head: "راسه اتلفّت بعيد",
     status_noface: "مفيش وش في الكادر",
     status_multi: "أكتر من وش في الكادر",
+    dir_left: "بصّيت شمال",
+    dir_right: "بصّيت يمين",
+    dir_up: "بصّيت لفوق",
+    dir_down: "بصّيت لتحت",
     ph_title: "شغّل الكاميرا عشان يبدأ التحليل",
     ph_body: "محتاج إذن الكاميرا مرة واحدة. التحليل بيتم على جهازك، والفيديو مش بيتبعت لأي سيرفر.",
+    ph_load_title: "بنجهّز المحرك",
+    ph_load_body: "التحميل بيحصل مرة واحدة بس، وبعد كده المتصفح بيحتفظ بيه. سيب الصفحة مفتوحة.",
+    load_engine: "بنجهّز المحرك…",
+    load_model: "بنحمّل الموديل",
+    load_init: "بنجهّز التحليل…",
+    load_kb: "كيلوبايت",
+    load_speed: "ك/ث",
+    load_wait: "بقاله {s} ثانية",
     btn_start: "شغّل الكاميرا",
     btn_stop: "وقّف",
     btn_calib: "معايرة",
     btn_reset: "ابدأ جلسة جديدة",
     btn_csv: "تنزيل CSV",
     btn_retry: "جرّب تاني",
+    btn_mirror: "عكس الصورة",
+    btn_sound: "الصوت",
     h_metrics: "قراءات مباشرة",
     h_alerts: "التنبيهات",
     h_log: "سجل الجلسة",
     h_how: "إزاي بيشتغل",
+    h_expr: "تعبير الوش",
+    expr_hint: "من حركة عضلات الوش (blendshapes)",
+    ex_neutral: "عادي",
+    ex_happy: "مبتسم",
+    ex_surprised: "متفاجئ",
+    ex_sad: "زعلان",
+    ex_angry: "متضايق",
+    ex_brow: "رافع حواجبه",
+    ex_eyes: "عينه مقفولة",
     how_1: "478 نقطة على الوش بتتقرأ في كل إطار",
     how_2: "ميل الراس بيتحسب من موضع الأنف بالنسبة للوش",
     how_3: "مكان البؤبؤ جوه العين بيحدد اتجاه النظر",
-    how_4: "تنبيه لما أي إشارة تفضل بعيدة أكتر من ثانية",
+    how_4: "تنبيه صوتي وفلاش لما تبص بعيد عن الشاشة أكتر من ثانية ونص",
     m_faces: "الوشوش في الكادر",
     m_gaze: "اتجاه العين",
     m_yaw: "ميل الراس (يمين/شمال)",
@@ -351,7 +446,6 @@ const I18N = {
     level_mid: "مستوى الخطر: متوسط",
     level_high: "مستوى الخطر: مرتفع",
     level_very: "مستوى الخطر: عالي",
-    level_max: "مستوى الخطر: خطر",
     per_min: "/ دقيقة",
     col_time: "الوقت",
     col_event: "الحادثة",
@@ -361,8 +455,14 @@ const I18N = {
     log_empty: "مفيش حاجة اتسجلت لسه — التنبيهات هتظهر هنا أول ما تحصل.",
     ev_noface: "مفيش وش في الكادر",
     ev_multi: "أكتر من وش",
-    ev_head: "الراس بعيد",
-    ev_gaze: "العين بعيدة",
+    ev_head_left: "الراس شمال",
+    ev_head_right: "الراس يمين",
+    ev_head_up: "الراس لفوق",
+    ev_head_down: "الراس لتحت",
+    ev_gaze_left: "العين شمال",
+    ev_gaze_right: "العين يمين",
+    ev_gaze_up: "العين لفوق",
+    ev_gaze_down: "العين لتحت",
     ev_start: "بداية الجلسة",
     ev_stop: "نهاية الجلسة",
     err_insecure: "الصفحة لازم تتفتح على https أو localhost عشان الكاميرا تشتغل.",
@@ -372,13 +472,17 @@ const I18N = {
     err_busy: "الكاميرا مشغولة في تطبيق تاني. اقفل التطبيق التاني وجرّب تاني.",
     err_generic: "حصلت مشكلة في تشغيل الكاميرا. جرّب تاني.",
     err_model: "الموديل مش عارف يتحمّل. اتأكد من الإنترنت وجرّب تاني.",
+    err_model_slow: "التحميل واقف — النت بطيء أو الاتصال اتقطع. جرّب تاني، أو جرّب شبكة تانية.",
+    err_model_hash: "الملف اللي اتحمّل مش سليم. جرّب تاني.",
+    err_engine: "مكتبة التحليل مش عارفة تتحمّل من الـ CDN. جرّب تاني بعد شوية.",
     foot_note: "المحرك: MediaPipe Face Landmarker بيشتغل على جهازك. القراءات تقريبية ومش بديل عن متابعة بشرية."
   },
   en: {
     title: "Exam Focus Guard",
     subtitle: "Everything runs inside the browser — no video ever leaves your device",
     engine_idle: "Engine idle",
-    engine_loading: "Loading model…",
+    engine_loading: "Preparing engine…",
+    engine_model: "Loading model",
     engine_ready: "Engine ready",
     engine_running: "Running",
     engine_error: "Engine failed",
@@ -386,26 +490,47 @@ const I18N = {
     status_starting: "Opening camera…",
     status_calib: "Calibrating — look at the centre of the screen",
     status_ok: "Looking at the screen",
-    status_gaze: "Gaze off screen",
-    status_head: "Head turned away",
     status_noface: "No face in frame",
     status_multi: "More than one face",
+    dir_left: "You looked left",
+    dir_right: "You looked right",
+    dir_up: "You looked up",
+    dir_down: "You looked down",
     ph_title: "Start the camera to begin",
     ph_body: "Camera permission is asked once. Analysis runs on your device, and the video is never uploaded anywhere.",
+    ph_load_title: "Preparing the engine",
+    ph_load_body: "The download happens once, then the browser keeps it. Leave this page open.",
+    load_engine: "Preparing the engine…",
+    load_model: "Loading the model",
+    load_init: "Preparing the analysis…",
+    load_kb: "KB",
+    load_speed: "KB/s",
+    load_wait: "{s}s so far",
     btn_start: "Start camera",
     btn_stop: "Stop",
     btn_calib: "Calibrate",
     btn_reset: "New session",
     btn_csv: "Download CSV",
     btn_retry: "Try again",
+    btn_mirror: "Mirror",
+    btn_sound: "Sound",
     h_metrics: "Live readings",
     h_alerts: "Alerts",
     h_log: "Session log",
     h_how: "How it works",
+    h_expr: "Expression",
+    expr_hint: "Read from face blendshapes",
+    ex_neutral: "Neutral",
+    ex_happy: "Smiling",
+    ex_surprised: "Surprised",
+    ex_sad: "Sad",
+    ex_angry: "Annoyed",
+    ex_brow: "Brows raised",
+    ex_eyes: "Eyes closed",
     how_1: "478 face landmarks are read on every frame",
     how_2: "Head yaw comes from the nose position across the face",
     how_3: "Iris position inside each eye gives the gaze direction",
-    how_4: "An alert fires when a signal stays off for over a second",
+    how_4: "An audible alarm and a flash when you look away for over 1.5s",
     m_faces: "Faces in frame",
     m_gaze: "Gaze direction",
     m_yaw: "Head yaw (left/right)",
@@ -420,7 +545,6 @@ const I18N = {
     level_mid: "Risk level: medium",
     level_high: "Risk level: high",
     level_very: "Risk level: very high",
-    level_max: "Risk level: critical",
     per_min: "/ min",
     col_time: "Time",
     col_event: "Event",
@@ -430,8 +554,14 @@ const I18N = {
     log_empty: "Nothing logged yet — alerts show up here as soon as they happen.",
     ev_noface: "No face in frame",
     ev_multi: "Multiple faces",
-    ev_head: "Head turned away",
-    ev_gaze: "Gaze off screen",
+    ev_head_left: "Head left",
+    ev_head_right: "Head right",
+    ev_head_up: "Head up",
+    ev_head_down: "Head down",
+    ev_gaze_left: "Gaze left",
+    ev_gaze_right: "Gaze right",
+    ev_gaze_up: "Gaze up",
+    ev_gaze_down: "Gaze down",
     ev_start: "Session started",
     ev_stop: "Session ended",
     err_insecure: "This page needs https or localhost for camera access.",
@@ -441,36 +571,47 @@ const I18N = {
     err_busy: "The camera is busy in another app. Close that app and try again.",
     err_generic: "Something went wrong while opening the camera. Try again.",
     err_model: "The model could not be loaded. Check your connection and try again.",
+    err_model_slow: "The download stalled — the connection is slow or it dropped. Try again, or try another network.",
+    err_model_hash: "The downloaded file did not check out. Try again.",
+    err_engine: "The analysis library could not be loaded from the CDN. Try again in a moment.",
     foot_note: "Engine: MediaPipe Face Landmarker, running on your device. Readings are estimates, not a substitute for human invigilation."
   }
 };
 
 const $ = (id) => document.getElementById(id);
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 const state = {
   lang: localStorage.getItem("efg-lang") === "en" ? "en" : "ar",
+  mirror: localStorage.getItem("efg-mirror") === "1",        // default: not mirrored
+  muted: localStorage.getItem("efg-muted") === "1",
   landmarker: null,
   stream: null,
   running: false,
   loading: false,
   lastVideoTime: -1,
   faces: 0,
-  yaw: 0,
-  pitch: 0,
-  gaze: "center",
+  yaw: 0,            // image frame, calibrated, degrees
+  pitch: 0,          // image frame, calibrated, degrees (+ = down)
+  gaze: "center",    // user frame
   gazeH: 0.5,
   gazeV: 0.5,
+  dir: null,         // "left" | "right" | "up" | "down" | null  (user frame)
+  dirSource: "",     // "head" | "gaze"
+  dirSince: 0,
+  expr: "neutral",
   alertCount: 0,
-  log: [],          // {t:Date, type, faces, yaw, pitch, gaze}
-  since: {},        // type -> first ms the condition held
-  lastAlertAt: {},  // type -> ms
+  log: [],
+  since: {},
+  lastAlertAt: {},
   frameTimes: [],
   lastStatus: "",
   sessionStart: null
 };
 
 const t = (k) => (I18N[state.lang] && I18N[state.lang][k]) || I18N.en[k] || k;
+const fill = (s, map) => s.replace(/\{(\w+)\}/g, (m, k) => (map[k] !== undefined ? map[k] : m));
 
 /* ---------------- language ---------------- */
 function applyLang() {
@@ -482,11 +623,17 @@ function applyLang() {
     if (I18N[state.lang][k]) el.textContent = I18N[state.lang][k];
   });
   $("langBtn").textContent = ar ? "EN" : "عربي";
-  $("levelRate").textContent = "0 " + t("per_min");
   setStatus(state.lastStatus || (state.running ? "ok" : "off"));
+  setEngineChip(state.engineMode, state.enginePct);
+  setDirBanner(state.dir);
+  renderExpr();
   renderMetrics();
   renderLevel();
   renderLog();
+  renderLoadLabel();
+  $("mirrorBtn").setAttribute("aria-pressed", state.mirror ? "true" : "false");
+  $("soundBtn").setAttribute("aria-pressed", state.muted ? "false" : "true");
+  $("startBtn").textContent = $("phError").classList.contains("hidden") ? t("btn_start") : t("btn_retry");
 }
 $("langBtn").addEventListener("click", () => {
   state.lang = state.lang === "ar" ? "en" : "ar";
@@ -495,43 +642,121 @@ $("langBtn").addEventListener("click", () => {
 });
 
 /* ---------------- UI helpers ---------------- */
-function setEngine(mode, text) {
+state.engineMode = "";
+state.enginePct = null;
+
+function setEngineChip(mode, pct) {
+  state.engineMode = mode;
+  state.enginePct = pct;
   const chip = $("engineChip");
   chip.classList.toggle("live", mode === "live");
   chip.classList.toggle("busy", mode === "busy");
-  $("engineText").textContent = text || t("engine_idle");
+  let text;
+  if (mode === "busy") text = t("engine_loading");
+  else if (mode === "model") text = t("engine_model") + (pct != null ? " " + pct + "%" : "…");
+  else if (mode === "live") text = t("engine_running");
+  else if (mode === "error") text = t("engine_error");
+  else text = t("engine_idle");
+  $("engineText").textContent = text;
 }
+function setEngine(mode, text) { setEngineChip(mode, null); if (text) $("engineText").textContent = text; }
+
+const STATUS_MAP = {
+  ok: "ok", gaze: "warn", head: "warn", away: "bad", noface: "bad", multi: "bad",
+  off: "", starting: "", calib: "warn"
+};
 function setStatus(kind) {
   state.lastStatus = kind;
   const pill = $("statusPill");
   pill.classList.remove("ok", "warn", "bad");
-  const map = { ok: "ok", gaze: "warn", head: "warn", noface: "bad", multi: "bad", off: "", starting: "", calib: "warn" };
-  if (map[kind]) pill.classList.add(map[kind]);
-  const label = { ok: "status_ok", gaze: "status_gaze", head: "status_head", noface: "status_noface", multi: "status_multi", off: "status_off", starting: "status_starting", calib: "status_calib" }[kind] || "status_off";
-  $("statusText").textContent = t(label);
+  if (STATUS_MAP[kind]) pill.classList.add(STATUS_MAP[kind]);
+  const map = {
+    ok: "status_ok", noface: "status_noface", multi: "status_multi", off: "status_off",
+    starting: "status_starting", calib: "status_calib", away: "status_ok"
+  };
+  $("statusText").textContent = kind === "away" && state.dir ? t("dir_" + state.dir) : t(map[kind] || "status_off");
 }
 function showError(msgKey) {
-  const p = $("phError");
-  p.textContent = t(msgKey);
-  p.classList.remove("hidden");
+  $("phError").textContent = t(msgKey);
+  $("phError").classList.remove("hidden");
   $("placeholder").classList.remove("hidden");
+  $("loadBox").classList.add("hidden");
+  $("phBody").classList.remove("hidden");
+  $("phTitle").classList.remove("hidden");
+  $("startBtn").classList.remove("hidden");
+  $("startBtn").disabled = false;
   $("startBtn").textContent = t("btn_retry");
 }
-function clearError() { $("phError").classList.add("hidden"); $("phError").textContent = ""; }
+function clearError() {
+  $("phError").classList.add("hidden");
+  $("phError").textContent = "";
+  $("startBtn").textContent = t("btn_start");
+}
 
+/* ---- loading UI: real percentage + elapsed seconds ---- */
+const loadUI = { stage: "", got: 0, total: 0, startedAt: 0, speed: 0, lastPaint: 0 };
+
+function loadBegin(stage) {
+  loadUI.stage = stage;
+  loadUI.startedAt = performance.now();
+  loadUI.got = 0;
+  loadUI.total = 0;
+  loadUI.speed = 0;
+  $("placeholder").classList.remove("hidden");
+  $("phTitle").classList.add("hidden");
+  $("phBody").classList.add("hidden");
+  $("phError").classList.add("hidden");
+  $("loadBox").classList.remove("hidden");
+  $("startBtn").disabled = true;
+  $("startBtn").classList.add("hidden");
+  renderLoadLabel(true);
+}
+function loadEnd() {
+  $("loadBox").classList.add("hidden");
+  $("phTitle").classList.remove("hidden");
+  $("phBody").classList.remove("hidden");
+  $("startBtn").classList.remove("hidden");
+  $("startBtn").disabled = false;
+}
+function renderLoadLabel(force) {
+  if ($("loadBox").classList.contains("hidden")) return;
+  const now = performance.now();
+  if (!force && now - loadUI.lastPaint < 120) return;
+  loadUI.lastPaint = now;
+  const secs = Math.max(0, Math.round((now - loadUI.startedAt) / 1000));
+  let label, pct = null;
+  if (loadUI.stage === "engine") label = t("load_engine");
+  else if (loadUI.stage === "model") { pct = loadUI.total ? Math.min(100, Math.round((loadUI.got / loadUI.total) * 100)) : null; label = t("load_model") + (pct != null ? " " + pct + "%" : "…"); }
+  else label = t("load_init");
+  $("loadLabel").textContent = label;
+  $("loadFill").style.width = (pct != null ? pct : 100) + "%";
+  $("loadFill").classList.toggle("indeterminate", pct == null);
+  let meta = "";
+  if (loadUI.stage === "model" && loadUI.got) {
+    meta = Math.round(loadUI.got / 1024) + " / " + Math.round((loadUI.total || MODEL_BYTES) / 1024) + " " + t("load_kb");
+    if (loadUI.speed) meta += " · " + Math.round(loadUI.speed / 1024) + " " + t("load_speed");
+  }
+  if (secs >= 3) meta += (meta ? " · " : "") + fill(t("load_wait"), { s: secs });
+  $("loadMeta").textContent = meta;
+}
+setInterval(() => renderLoadLabel(false), 500);
+
+/* ---------------- metrics ---------------- */
 function renderMetrics() {
   $("mFaces").textContent = String(state.faces);
   $("mGaze").textContent = t("gaze_" + state.gaze);
-  $("mYaw").textContent = Math.round(state.yaw) + "°";
-  $("mPitch").textContent = Math.round(state.pitch) + "°";
-  const yawW = clamp(Math.abs(state.yaw) / 45, 0, 1) * 50;
+  const yawRight = -state.yaw;   // positive = he turned to his right
+  const pitch = state.pitch;     // positive = he looked down
+  $("mYaw").textContent = Math.round(Math.abs(yawRight)) + "°";
+  $("mPitch").textContent = Math.round(Math.abs(pitch)) + "°";
+  const yawW = clamp(Math.abs(yawRight) / 45, 0, 1) * 50;
   const yf = $("yawFill");
   yf.style.width = yawW + "%";
-  yf.style.insetInlineStart = state.yaw >= 0 ? "50%" : (50 - yawW) + "%";
-  const pitchW = clamp(Math.abs(state.pitch) / 35, 0, 1) * 50;
+  yf.style.insetInlineStart = yawRight >= 0 ? "50%" : (50 - yawW) + "%";
+  const pitchW = clamp(Math.abs(pitch) / 35, 0, 1) * 50;
   const pf = $("pitchFill");
   pf.style.width = pitchW + "%";
-  pf.style.insetInlineStart = state.pitch >= 0 ? "50%" : (50 - pitchW) + "%";
+  pf.style.insetInlineStart = pitch >= 0 ? "50%" : (50 - pitchW) + "%";
 }
 
 function alertsInWindow() {
@@ -571,6 +796,123 @@ function renderLog() {
   $("csvBtn").disabled = state.log.length === 0;
 }
 
+/* ---------------- expression ---------------- */
+const EXPR = [
+  { key: "eyes",      emoji: "😴", label: "ex_eyes" },
+  { key: "surprised", emoji: "😮", label: "ex_surprised" },
+  { key: "happy",     emoji: "🙂", label: "ex_happy" },
+  { key: "sad",       emoji: "🙁", label: "ex_sad" },
+  { key: "angry",     emoji: "😠", label: "ex_angry" },
+  { key: "brow",      emoji: "🤨", label: "ex_brow" },
+  { key: "neutral",   emoji: "😐", label: "ex_neutral" }
+];
+const exprState = { ema: {}, current: "neutral", candidate: "neutral", since: 0, lastSwitch: 0, eyesSince: 0 };
+
+function blendshapeMap(categories) {
+  const m = {};
+  for (const c of categories || []) m[c.categoryName] = c.score;
+  return m;
+}
+function scoreExpression(b) {
+  const g = (k) => b[k] || 0;
+  const smile = (g("mouthSmileLeft") + g("mouthSmileRight")) / 2;
+  const frown = (g("mouthFrownLeft") + g("mouthFrownRight")) / 2;
+  const browDown = (g("browDownLeft") + g("browDownRight")) / 2;
+  const browUp = (g("browOuterUpLeft") + g("browOuterUpRight")) / 2 + g("browInnerUp") * 0.6;
+  const jawOpen = g("jawOpen");
+  const blink = (g("eyeBlinkLeft") + g("eyeBlinkRight")) / 2;
+  const squint = (g("cheekSquintLeft") + g("cheekSquintRight")) / 2;
+  const sneer = (g("noseSneerLeft") + g("noseSneerRight")) / 2;
+  const press = (g("mouthPressLeft") + g("mouthPressRight")) / 2;
+  const out = { smile, frown, browDown, browUp, jawOpen, blink, squint, sneer, press };
+  // smooth every signal so the label does not flicker between frames
+  for (const k in out) exprState.ema[k] = exprState.ema[k] == null ? out[k] : exprState.ema[k] * 0.72 + out[k] * 0.28;
+  return exprState.ema;
+}
+function pickExpression(e, now) {
+  const held = (cond) => (cond ? (exprState.eyesSince = exprState.eyesSince || now, now - exprState.eyesSince >= 500) : (exprState.eyesSince = 0, false));
+  if (held(e.blink > 0.6)) return "eyes";
+  if (e.jawOpen > 0.4 && e.browUp > 0.35) return "surprised";
+  if (e.smile > 0.32 && e.smile > e.frown * 1.6) return "happy";
+  if (e.frown > 0.24 && e.smile < 0.2) return "sad";
+  if (e.browDown > 0.45 && (e.press > 0.18 || e.sneer > 0.2 || e.frown > 0.12)) return "angry";
+  if (e.browUp > 0.45 && e.jawOpen < 0.25) return "brow";
+  return "neutral";
+}
+function updateExpression(categories, now) {
+  const e = scoreExpression(blendshapeMap(categories));
+  const pick = pickExpression(e, now);
+  if (pick === exprState.current) { exprState.candidate = pick; exprState.since = now; return; }
+  if (pick !== exprState.candidate) { exprState.candidate = pick; exprState.since = now; return; }
+  // a new expression has to lead for 350ms and the old one must be 450ms old
+  if (now - exprState.since >= 350 && now - exprState.lastSwitch >= 450) {
+    exprState.current = pick;
+    exprState.lastSwitch = now;
+    if (state.expr !== pick) { state.expr = pick; renderExpr(); }
+  }
+}
+function renderExpr() {
+  const def = EXPR.find((x) => x.key === state.expr) || EXPR[EXPR.length - 1];
+  const em = $("exprEmoji");
+  if (em.textContent !== def.emoji) em.textContent = def.emoji;
+  $("exprLabel").textContent = t(def.label);
+}
+
+/* ---------------- alarm ---------------- */
+let audioCtx = null;
+let alarmTimer = null;
+let flashOn = false;
+
+function unlockAudio() {
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  } catch (err) { /* audio is a bonus, the flash still works */ }
+}
+function beepAt(at, freq, dur) {
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = "sine";
+  o.frequency.value = freq;
+  g.gain.setValueAtTime(0, at);
+  g.gain.linearRampToValueAtTime(0.16, at + 0.015);
+  g.gain.setValueAtTime(0.16, at + dur - 0.04);
+  g.gain.linearRampToValueAtTime(0, at + dur);
+  o.connect(g).connect(audioCtx.destination);
+  o.start(at);
+  o.stop(at + dur + 0.02);
+}
+function soundTick() {
+  if (!audioCtx || state.muted) return;
+  if (audioCtx.state === "suspended") { audioCtx.resume().catch(() => {}); return; }
+  const now = audioCtx.currentTime + 0.02;
+  beepAt(now, 880, 0.13);
+  beepAt(now + 0.19, 660, 0.15);
+}
+function alarmOn() {
+  if (state.dir && state.dirSource) raise(state.dirSource + "_" + state.dir);
+  flashOn = true;
+  $("videoWrap").classList.add("alarm");
+  setDirBanner(state.dir);
+  setStatus("away");
+  if (!alarmTimer) {
+    soundTick();
+    alarmTimer = setInterval(soundTick, 950);
+  }
+}
+function alarmOff() {
+  flashOn = false;
+  $("videoWrap").classList.remove("alarm");
+  setDirBanner(null);
+  if (alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+}
+function setDirBanner(dir) {
+  const b = $("alarmBanner");
+  if (!dir) { b.textContent = ""; return; }
+  const arrow = { left: "←", right: "→", up: "↑", down: "↓" }[dir] || "•";
+  b.innerHTML = `<span class="msg"><span class="arrow" aria-hidden="true">${arrow}</span><span>${t("dir_" + dir)}</span></span>`;
+}
+
 /* ---------------- alerts ---------------- */
 function raise(type) {
   const now = Date.now();
@@ -578,7 +920,7 @@ function raise(type) {
   if (now - last < THRESH.cooldownMs) return;
   state.lastAlertAt[type] = now;
   state.alertCount += 1;
-  state.log.push({ t: new Date(now), type, faces: state.faces, yaw: state.yaw, pitch: state.pitch, gaze: state.gaze });
+  state.log.push({ t: new Date(now), type, faces: state.faces, yaw: -state.yaw, pitch: state.pitch, gaze: state.gaze });
   renderLevel();
   renderLog();
 }
@@ -589,7 +931,11 @@ function holdCheck(type, condition, ms) {
   return now - state.since[type] >= ms;
 }
 
-/* ---------------- geometry ---------------- */
+/* ---------------- geometry ----------------
+   Landmark x/y are in the camera image. The preview is not mirrored
+   by default, so a positive yaw (nose toward the image's right) means
+   he turned to his OWN left. Everything user-facing is converted to
+   his frame: right/left/up/down. */
 function irisRatio(lm, outer, inner, iris, upper, lower) {
   const o = lm[outer], i = lm[inner], c = lm[iris], u = lm[upper], l = lm[lower];
   const dx = i.x - o.x, dy = i.y - o.y;
@@ -598,38 +944,45 @@ function irisRatio(lm, outer, inner, iris, upper, lower) {
   const hy = ((c.x - u.x) * vx + (c.y - u.y) * vy) / Math.max(1e-6, vx * vx + vy * vy);
   return { hx, hy };
 }
-
 function readPose(lm) {
-  // yaw: nose tip offset from the face centre, scaled by face width
   const nose = lm[1], left = lm[234], right = lm[454];
   const width = Math.max(1e-4, Math.abs(right.x - left.x));
   const cx = (left.x + right.x) / 2;
   const yaw = clamp(((nose.x - cx) / (width / 2)) * 42, -75, 75);
 
-  // pitch: nose height between the eye line and the chin
   const eyeMid = (lm[33].y + lm[263].y) / 2;
   const chin = lm[152].y;
   const span = Math.max(1e-4, chin - eyeMid);
   const ratio = (nose.y - eyeMid) / span;
   const pitch = clamp((ratio - 0.45) * 130, -50, 50);
 
-  // gaze: average iris position inside both eyes (0..1 each, .5 = centre)
   const r = irisRatio(lm, 33, 133, 468, 159, 145);
   const l = irisRatio(lm, 263, 362, 473, 386, 374);
   return { yaw, pitch, hx: (r.hx + l.hx) / 2, hy: (r.hy + l.hy) / 2 };
 }
-
 function classifyGaze(hx, hy) {
-  if (hx < 0.5 - THRESH.gazeOff) return "left";
-  if (hx > 0.5 + THRESH.gazeOff) return "right";
+  // hx > .5 -> pupils toward the image's right -> he looks to his own LEFT
+  if (hx > 0.5 + THRESH.gazeOff) return "left";
+  if (hx < 0.5 - THRESH.gazeOff) return "right";
   if (hy < 0.5 - THRESH.gazeOffV) return "up";
   if (hy > 0.5 + THRESH.gazeOffV) return "down";
   return "center";
 }
+/* one direction, head first, then gaze; all in his own frame */
+function computeDirection() {
+  const yawRight = -state.yaw;
+  const pitch = state.pitch;
+  const headH = yawRight >= THRESH.yawDeg ? "right" : yawRight <= -THRESH.yawDeg ? "left" : null;
+  const headV = pitch >= THRESH.pitchDeg ? "down" : pitch <= -THRESH.pitchDeg ? "up" : null;
+  if (headH || headV) {
+    if (headH && headV) return { dir: Math.abs(yawRight) / THRESH.yawDeg >= Math.abs(pitch) / THRESH.pitchDeg ? headH : headV, source: "head" };
+    return { dir: headH || headV, source: "head" };
+  }
+  if (state.gaze !== "center") return { dir: state.gaze, source: "gaze" };
+  return { dir: null, source: "" };
+}
 
-/* ---------------- calibration ----------------
-   Face shapes differ, so the neutral pose is measured on start (and on demand):
-   the median of a short burst of readings becomes the zero point. */
+/* ---------------- calibration ---------------- */
 const calib = { yaw: 0, pitch: 0, hx: 0.5, hy: 0.5, collecting: false, samples: [], until: 0 };
 const median = (a) => { const s = a.slice().sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
 
@@ -670,7 +1023,9 @@ function draw(landmarks, away) {
   const w = canvas.clientWidth, h = canvas.clientHeight;
   ctx.clearRect(0, 0, w, h);
   if (!landmarks) return;
-  const pts = landmarks.map((p) => ({ x: p.x * w, y: p.y * h }));
+  // the canvas is never CSS-flipped, so flip x here when the video is mirrored
+  const mx = state.mirror ? (x) => (1 - x) : (x) => x;
+  const pts = landmarks.map((p) => ({ x: mx(p.x) * w, y: p.y * h }));
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
   const pad = 10;
@@ -691,7 +1046,6 @@ function draw(landmarks, away) {
   ctx.stroke();
   ctx.restore();
 
-  // iris markers
   ctx.save();
   ctx.fillStyle = color;
   for (const idx of [468, 473]) {
@@ -704,6 +1058,8 @@ function draw(landmarks, away) {
 
 /* ---------------- inference loop ---------------- */
 let rafId = 0;
+let lastLevelPaint = 0;
+
 function loop() {
   if (!state.running) return;
   const now = performance.now();
@@ -731,20 +1087,22 @@ function handleResult(res, now) {
 
   if (faces.length) {
     const raw = readPose(faces[0]);
-    state.raw = raw;
     if (calib.collecting) calib.samples.push(raw);
     state.yaw = clamp(raw.yaw - calib.yaw, -90, 90);
     state.pitch = clamp(raw.pitch - calib.pitch, -90, 90);
     state.gazeH = raw.hx - (calib.hx - 0.5);
     state.gazeV = raw.hy - (calib.hy - 0.5);
     state.gaze = classifyGaze(state.gazeH, state.gazeV);
+    if (res.faceBlendshapes && res.faceBlendshapes[0]) updateExpression(res.faceBlendshapes[0].categories, now);
   } else {
     state.yaw = 0; state.pitch = 0; state.gaze = "center";
+    state.dir = null; state.dirSource = "";
   }
 
   if (calib.collecting && now >= calib.until) finishCalib();
 
-  draw(faces[0] || null, Math.abs(state.yaw) >= THRESH.yawDeg || !faces.length);
+  const away = Math.abs(state.yaw) >= THRESH.yawDeg || Math.abs(state.pitch) >= THRESH.pitchDeg || !faces.length;
+  draw(faces[0] || null, away);
   renderMetrics();
 
   if (calib.collecting) {
@@ -752,71 +1110,231 @@ function handleResult(res, now) {
     return;
   }
 
-  // alert conditions
-  const noFace = faces.length === 0;
-  const multi = faces.length > 1;
-  const headAway = faces.length > 0 && Math.abs(state.yaw) >= THRESH.yawDeg;
-  const gazeAway = faces.length > 0 && state.gaze !== "center";
+  // ---- direction + alarm ----
+  const { dir, source } = computeDirection();
+  if (dir) {
+    if (state.dir !== dir) { state.dirSince = now; }
+    state.dir = dir;
+    state.dirSource = source;
+    if (now - state.dirSince >= THRESH.awayMs) {
+      if (!flashOn) alarmOn();
+    } else if (flashOn) {
+      alarmOff();
+    }
+  } else {
+    if (state.dir !== null || flashOn) alarmOff();
+    state.dir = null;
+    state.dirSource = "";
+  }
 
-  if (holdCheck("noface", noFace, THRESH.noFaceMs)) raise("noface");
-  if (holdCheck("multi", multi, THRESH.multiFaceMs)) raise("multi");
-  if (holdCheck("head", headAway, THRESH.headMs)) raise("head");
-  if (holdCheck("gaze", gazeAway, THRESH.gazeMs)) raise("gaze");
+  // ---- other conditions ----
+  if (holdCheck("noface", faces.length === 0, THRESH.noFaceMs)) raise("noface");
+  if (holdCheck("multi", faces.length > 1, THRESH.multiFaceMs)) raise("multi");
 
   let status = "ok";
-  if (noFace) status = "noface";
-  else if (multi) status = "multi";
-  else if (headAway) status = "head";
-  else if (gazeAway) status = "gaze";
-  if (status !== state.lastStatus) setStatus(status);
+  if (faces.length === 0) status = "noface";
+  else if (faces.length > 1) status = "multi";
+  else if (flashOn) status = "away";
+  if (status !== state.lastStatus || (status === "away" && state.dir)) setStatus(status);
 
   if (now - lastLevelPaint > 500) { renderLevel(); lastLevelPaint = now; }
 }
-let lastLevelPaint = 0;
 
-/* ---------------- camera + model ---------------- */
-async function ensureModel() {
-  if (state.landmarker) return state.landmarker;
-  if (state.loading) return null;
-  state.loading = true;
-  setEngine("busy", t("engine_loading"));
-  const vision = await FilesetResolver.forVisionTasks(WASM_URL);
-  const opts = (modelPath, delegate) => ({
-    baseOptions: { modelAssetPath: modelPath, delegate },
+/* ---------------- loading: engine + model ---------------- */
+async function withTimeout(promise, ms, label) {
+  let timer;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("timeout:" + label)), ms);
+  });
+  try {
+    return await Promise.race([promise, guard]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function loadVision() {
+  let lastErr = null;
+  for (const src of VISION_MIRRORS) {
+    try {
+      const mod = await withTimeout(import(src.bundle), T.module, "module:" + src.name);
+      const vision = await withTimeout(mod.FilesetResolver.forVisionTasks(src.wasm), T.wasm, "wasm:" + src.name);
+      return { mod, vision, src };
+    } catch (err) {
+      lastErr = err;
+      console.warn("engine mirror failed: " + src.name, err);
+    }
+  }
+  const e = new Error("engine");
+  e.key = "err_engine";
+  e.cause = lastErr;
+  throw e;
+}
+
+async function sha256Hex(bytes) {
+  if (!(window.crypto && crypto.subtle && crypto.subtle.digest)) return null; // http fallback: skip the check
+  const buf = await crypto.subtle.digest("SHA-256", bytes);
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+async function fetchModel(url, onProgress) {
+  const ctrl = new AbortController();
+  let lastByte = Date.now();
+  const idle = setInterval(() => {
+    if (Date.now() - lastByte > T.idle) ctrl.abort(new Error("idle"));
+  }, 1000);
+  const cap = setTimeout(() => ctrl.abort(new Error("cap")), T.modelTotal);
+  try {
+    const res = await fetch(url, { signal: ctrl.signal, mode: "cors", cache: "default" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const total = +(res.headers.get("content-length") || MODEL_BYTES);
+    if (!res.body || !res.body.getReader) {
+      const buf = new Uint8Array(await res.arrayBuffer());
+      onProgress(buf.length, buf.length);
+      return buf;
+    }
+    const reader = res.body.getReader();
+    const chunks = [];
+    let got = 0;
+    const started = Date.now();
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      got += value.length;
+      lastByte = Date.now();
+      const secs = Math.max(0.2, (Date.now() - started) / 1000);
+      loadUI.speed = got / secs;
+      onProgress(got, total);
+    }
+    const bytes = new Uint8Array(got);
+    let off = 0;
+    for (const c of chunks) { bytes.set(c, off); off += c.length; }
+    return bytes;
+  } finally {
+    clearInterval(idle);
+    clearTimeout(cap);
+  }
+}
+
+async function loadModelBytes() {
+  let lastErr = null;
+  for (const src of MODEL_MIRRORS) {
+    loadUI.stage = "model";
+    loadUI.got = 0;
+    loadUI.total = MODEL_BYTES;
+    loadUI.startedAt = performance.now();
+    setEngineChip("model", null);
+    renderLoadLabel(true);
+    try {
+      const bytes = await fetchModel(src.url, (got, total) => {
+        loadUI.got = got;
+        loadUI.total = total || MODEL_BYTES;
+        setEngineChip("model", Math.min(100, Math.round((got / loadUI.total) * 100)));
+        renderLoadLabel(false);
+      });
+      const hex = await sha256Hex(bytes);
+      if (hex && hex !== MODEL_SHA256) {
+        console.warn("model hash mismatch from " + src.name + ": " + hex);
+        const e = new Error("hash");
+        e.key = "err_model_hash";
+        throw e;
+      }
+      return bytes;
+    } catch (err) {
+      lastErr = err;
+      console.warn("model mirror failed: " + src.name, err);
+    }
+  }
+  const e = new Error("model");
+  e.key = /idle|cap|timeout/.test(String(lastErr && lastErr.message)) ? "err_model_slow" : "err_model";
+  e.cause = lastErr;
+  throw e;
+}
+
+let gpuBlocked = sessionStorage.getItem("efg-nogpu") === "1";
+
+async function buildLandmarker(mod, vision, bytes) {
+  const { FaceLandmarker } = mod;
+  const opts = (delegate) => ({
+    baseOptions: { modelAssetBuffer: bytes, delegate },
     runningMode: "VIDEO",
     numFaces: 3,
     minFaceDetectionConfidence: 0.35,
     minFacePresenceConfidence: 0.35,
     minTrackingConfidence: 0.35,
-    outputFaceBlendshapes: false,
+    outputFaceBlendshapes: true,
     outputFacialTransformationMatrixes: false
   });
-  const models = [MODEL_CDN];
-  let lastErr = null;
-  for (const model of models) {
-    for (const delegate of ["GPU", "CPU"]) {
-      try {
-        state.landmarker = await FaceLandmarker.createFromOptions(vision, opts(model, delegate));
-        state.loading = false;
-        setEngine("live", t("engine_ready"));
-        return state.landmarker;
-      } catch (err) { lastErr = err; }
+  if (!gpuBlocked) {
+    try {
+      // a GPU graph can hang on some Windows drivers, so it gets a short leash
+      const lm = await withTimeout(FaceLandmarker.createFromOptions(vision, opts("GPU")), T.initGpu, "gpu");
+      return lm;
+    } catch (err) {
+      console.warn("GPU delegate unavailable, using CPU", err);
+      gpuBlocked = true;
+      sessionStorage.setItem("efg-nogpu", "1");
     }
   }
-  state.loading = false;
-  setEngine("", t("engine_error"));
-  throw lastErr || new Error("model load failed");
+  return await withTimeout(FaceLandmarker.createFromOptions(vision, opts("CPU")), T.initCpu, "cpu");
+}
+
+let engine = null;   // {mod, vision}
+let modelBytes = null;
+
+async function ensureModel() {
+  if (state.landmarker) return state.landmarker;
+  if (state.loading) throw new Error("already loading");
+  state.loading = true;
+  clearError();
+  try {
+    loadBegin("engine");
+    setEngineChip("busy");
+    if (!engine || !modelBytes) {
+      const [eng, bytes] = await Promise.all([
+        engine ? Promise.resolve(engine) : loadVision(),
+        modelBytes ? Promise.resolve(modelBytes) : loadModelBytes()
+      ]);
+      engine = eng;
+      modelBytes = bytes;
+    }
+    loadUI.stage = "init";
+    loadUI.startedAt = performance.now();
+    setEngineChip("busy");
+    renderLoadLabel(true);
+    state.landmarker = await buildLandmarker(engine.mod, engine.vision, modelBytes);
+    setEngineChip("live");
+    return state.landmarker;
+  } catch (err) {
+    setEngineChip("error");
+    throw err;
+  } finally {
+    state.loading = false;
+  }
+}
+
+/* ---------------- camera ---------------- */
+function stopStream() {
+  if (state.stream) {
+    state.stream.getTracks().forEach((tr) => tr.stop());
+    state.stream = null;
+  }
+  video.srcObject = null;
 }
 
 async function start() {
+  if (state.loading) return;
+  unlockAudio();
   clearError();
   if (!window.isSecureContext) { showError("err_insecure"); return; }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { showError("err_unsupported"); return; }
 
   $("startBtn").disabled = true;
   setStatus("starting");
+  let stream = null;
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({
+    stream = await navigator.mediaDevices.getUserMedia({
       video: { width: { ideal: 1280 }, height: { ideal: 720 }, facingMode: "user" },
       audio: false
     });
@@ -832,54 +1350,57 @@ async function start() {
     state.running = true;
     state.sessionStart = new Date();
     state.log.push({ t: state.sessionStart, type: "start", faces: 0, yaw: 0, pitch: 0, gaze: "center" });
+    loadEnd();
     $("placeholder").classList.add("hidden");
     $("stopBtn").disabled = false;
     $("startBtn").disabled = false;
-    setEngine("live", t("engine_running"));
+    setEngineChip("live");
     $("calibBtn").disabled = false;
     renderLog(); renderLevel();
     loop();
     startCalib(1500);
   } catch (err) {
     console.error(err);
+    // a failed load must never leave a live camera with a dead UI
+    stopStream();
+    if (state.running) { state.running = false; cancelAnimationFrame(rafId); }
+    alarmOff();
     $("startBtn").disabled = false;
     setStatus("off");
     const name = err && err.name;
     if (name === "NotAllowedError" || name === "SecurityError") showError("err_denied");
     else if (name === "NotFoundError" || name === "OverconstrainedError") showError("err_nocam");
     else if (name === "NotReadableError") showError("err_busy");
-    else if (state.landmarker === null) showError("err_model");
+    else if (err && err.key) showError(err.key);
     else showError("err_generic");
-    stopStream();
   }
-}
-
-function stopStream() {
-  if (state.stream) {
-    state.stream.getTracks().forEach((tr) => tr.stop());
-    state.stream = null;
-  }
-  video.srcObject = null;
 }
 
 function stop() {
   if (state.running) {
-    state.log.push({ t: new Date(), type: "stop", faces: state.faces, yaw: state.yaw, pitch: state.pitch, gaze: state.gaze });
+    state.log.push({ t: new Date(), type: "stop", faces: state.faces, yaw: -state.yaw, pitch: state.pitch, gaze: state.gaze });
     renderLog();
   }
   state.running = false;
   cancelAnimationFrame(rafId);
   stopStream();
+  alarmOff();
   ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
   $("placeholder").classList.remove("hidden");
+  loadEnd();
   $("startBtn").disabled = false;
   $("startBtn").textContent = t("btn_start");
   $("stopBtn").disabled = true;
   $("calibBtn").disabled = true;
   $("fps").textContent = "—";
   setStatus("off");
-  setEngine(state.landmarker ? "live" : "", state.landmarker ? t("engine_ready") : t("engine_idle"));
+  setEngineChip(state.landmarker ? "live" : "");
   state.since = {};
+  state.dir = null;
+  state.faces = 0;
+  state.yaw = 0;
+  state.pitch = 0;
+  renderMetrics();
 }
 
 function resetSession() {
@@ -917,20 +1438,48 @@ $("stopBtn").addEventListener("click", stop);
 $("calibBtn").addEventListener("click", () => startCalib(1400));
 $("resetBtn").addEventListener("click", resetSession);
 $("csvBtn").addEventListener("click", downloadCsv);
-document.addEventListener("visibilitychange", () => { if (document.hidden && state.running) stop(); });
 
+function applyMirror() {
+  $("videoWrap").classList.toggle("mirrored", state.mirror);
+  $("mirrorBtn").setAttribute("aria-pressed", state.mirror ? "true" : "false");
+  localStorage.setItem("efg-mirror", state.mirror ? "1" : "0");
+}
+$("mirrorBtn").addEventListener("click", () => {
+  state.mirror = !state.mirror;
+  applyMirror();
+});
+function applySound() {
+  $("soundBtn").setAttribute("aria-pressed", state.muted ? "false" : "true");
+  $("soundBtn").classList.toggle("off", state.muted);
+  localStorage.setItem("efg-muted", state.muted ? "1" : "0");
+  if (state.muted && alarmTimer) { clearInterval(alarmTimer); alarmTimer = null; }
+  if (!state.muted && flashOn && !alarmTimer) { soundTick(); alarmTimer = setInterval(soundTick, 950); }
+}
+$("soundBtn").addEventListener("click", () => {
+  state.muted = !state.muted;
+  if (!state.muted) unlockAudio();
+  applySound();
+});
+
+document.addEventListener("visibilitychange", () => { if (document.hidden && state.running) stop(); });
+window.addEventListener("pagehide", () => { alarmOff(); });
+
+applyMirror();
+applySound();
 applyLang();
-setEngine(state.landmarker ? "live" : "", t(state.landmarker ? "engine_ready" : "engine_idle"));
+setEngineChip("");
 renderLog();
 renderLevel();
+renderExpr();
 
 // small debug hook, handy in the console: __focusGuard.state
-window.__focusGuard = { state, calib, THRESH };
+window.__focusGuard = { state, calib, THRESH, exprState, loadUI };
 
 // optional deep link: ?autostart=1 (used for automated screenshots)
 if (new URLSearchParams(location.search).get("autostart") === "1") {
   setTimeout(() => start(), 300);
 }
+
 </script>
 </body>
 </html>
