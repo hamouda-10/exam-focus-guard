@@ -6,8 +6,6 @@ Everything runs on the device. No frame is uploaded anywhere, there is no server
 
 **Live demo:** https://hamouda-10.github.io/exam-focus-guard/
 
-![Screenshot](screenshot-desktop.png)
-
 ## What it shows
 
 - Live face box and iris markers drawn over the video
@@ -31,11 +29,10 @@ Thresholds live in one `THRESH` object at the top of the script.
 ## Files
 
 ```
-index.html               the whole app (HTML + CSS + JS, no build step)
-face_landmarker.task     MediaPipe face landmark model, self-hosted
+index.html   the whole app (HTML + CSS + JS, no build step)
 ```
 
-The model is loaded from the repo first and falls back to the Google storage URL, so the page keeps working if it is copied somewhere else.
+The face landmark model (about 3.7 MB) is fetched once from Google's MediaPipe storage URL and cached by the browser.
 
 ## Run it locally
 
